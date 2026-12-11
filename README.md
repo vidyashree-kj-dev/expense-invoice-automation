@@ -1,2 +1,14 @@
-# expense-invoice-automation
-AI-powered Expense and Invoice Automation Platform built using React, Python, FastAPI and PostgreSQL.
+# Expense & Invoice Automation Platform
+
+AI-powered expense and invoice management application.
+
+## Tech Stack
+- React + TypeScript
+- Python + FastAPI
+- PostgreSQL
+- AI invoice processing
+- Docker
+
+## Team
+- Developer 1: Frontend and Main Backend
+- Developer 2: AI Processing and OCR
