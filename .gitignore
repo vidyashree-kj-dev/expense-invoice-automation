@@ -1,8 +1,28 @@
+# Environment variables and secrets
 .env
 .env.*
 !.env.example
+
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
 .venv/
+venv/
+
+# Frontend
 node_modules/
 dist/
+
+# Uploaded files
+uploads/
+backend/uploads/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+backend/activate_backend.ps1
