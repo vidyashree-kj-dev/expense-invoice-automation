@@ -2,16 +2,17 @@
 from decimal import Decimal, ROUND_HALF_UP
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.dependencies import get_db, get_current_user
 from app.models.customer import Customer
 from app.models.invoice import Invoice
 from app.models.invoice_item import InvoiceItem
+from app.models.settings import UserSettings
 from app.models.user import User
 from app.schemas.invoice import InvoiceCreate, InvoiceResponse
 from app.schemas.invoice_status import InvoiceStatusUpdate
-from fastapi.responses import StreamingResponse
 from app.services.invoice_pdf import generate_invoice_pdf
 
 router = APIRouter(prefix="/invoices", tags=["Invoices"])
@@ -23,7 +24,11 @@ def money(value: Decimal) -> Decimal:
     return value.quantize(CENT, rounding=ROUND_HALF_UP)
 
 
-@router.post("/", response_model=InvoiceResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/",
+    response_model=InvoiceResponse,
+    status_code=status.HTTP_201_CREATED
+)
 def create_invoice(
     invoice_data: InvoiceCreate,
     db: Session = Depends(get_db),
@@ -41,7 +46,8 @@ def create_invoice(
         )
 
     existing_invoice = db.query(Invoice).filter(
-        Invoice.invoice_number == invoice_data.invoice_number
+        Invoice.invoice_number == invoice_data.invoice_number,
+        Invoice.user_id == current_user.id
     ).first()
 
     if existing_invoice:
@@ -64,7 +70,10 @@ def create_invoice(
         Decimal("0.00")
     )
 
-    vat_amount = money(subtotal * invoice_data.vat_rate / Decimal("100"))
+    vat_amount = money(
+        subtotal * invoice_data.vat_rate / Decimal("100")
+    )
+
     total_amount = money(subtotal + vat_amount)
 
     invoice = Invoice(
@@ -82,7 +91,9 @@ def create_invoice(
     )
 
     for item_data in invoice_data.items:
-        line_total = money(item_data.quantity * item_data.unit_price)
+        line_total = money(
+            item_data.quantity * item_data.unit_price
+        )
 
         invoice.items.append(
             InvoiceItem(
@@ -100,7 +111,10 @@ def create_invoice(
 
         return db.query(Invoice).options(
             selectinload(Invoice.items)
-        ).filter(Invoice.id == invoice.id).first()
+        ).filter(
+            Invoice.id == invoice.id,
+            Invoice.user_id == current_user.id
+        ).first()
 
     except Exception:
         db.rollback()
@@ -116,7 +130,9 @@ def list_invoices(
         selectinload(Invoice.items)
     ).filter(
         Invoice.user_id == current_user.id
-    ).order_by(Invoice.created_at.desc()).all()
+    ).order_by(
+        Invoice.created_at.desc()
+    ).all()
 
 
 @router.get("/{invoice_id}", response_model=InvoiceResponse)
@@ -141,7 +157,10 @@ def get_invoice(
     return invoice
 
 
-@router.patch("/{invoice_id}/status", response_model=InvoiceResponse)
+@router.patch(
+    "/{invoice_id}/status",
+    response_model=InvoiceResponse
+)
 def update_invoice_status(
     invoice_id: int,
     status_data: InvoiceStatusUpdate,
@@ -199,7 +218,15 @@ def download_invoice_pdf(
             detail="Customer not found"
         )
 
-    pdf_buffer = generate_invoice_pdf(invoice, customer)
+    company_settings = db.query(UserSettings).filter(
+        UserSettings.user_id == current_user.id
+    ).first()
+
+    pdf_buffer = generate_invoice_pdf(
+        invoice,
+        customer,
+        company_settings
+    )
 
     return StreamingResponse(
         pdf_buffer,
