@@ -1,5 +1,7 @@
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_user, get_db
@@ -7,14 +9,29 @@ from app.models.user import User
 from app.models.expense import Expense
 from app.models.expense_attachment import ExpenseAttachment
 from app.schemas.expense_attachment import ExpenseAttachmentResponse
-from app.services.expense_storage import save_expense_attachment
-from pathlib import Path
-from fastapi.responses import FileResponse
+from app.services.expense_storage import (
+    UPLOAD_DIR,
+    save_expense_attachment,
+)
+
 
 router = APIRouter(
     prefix="/expenses",
     tags=["Expense Attachments"],
 )
+
+
+def get_safe_attachment_path(stored_path: str) -> Path:
+    upload_root = UPLOAD_DIR.resolve()
+    file_path = Path(stored_path).resolve()
+
+    if not file_path.is_relative_to(upload_root):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Attachment not found",
+        )
+
+    return file_path
 
 
 @router.post(
@@ -34,10 +51,7 @@ async def upload_expense_attachment(
     ).first()
 
     if not expense:
-        raise HTTPException(
-            status_code=404,
-            detail="Expense not found",
-        )
+        raise HTTPException(status_code=404, detail="Expense not found")
 
     metadata = await save_expense_attachment(file)
 
@@ -52,7 +66,6 @@ async def upload_expense_attachment(
         db.refresh(attachment)
     except Exception:
         db.rollback()
-        from pathlib import Path
         Path(metadata["file_path"]).unlink(missing_ok=True)
         raise
 
@@ -74,10 +87,7 @@ def list_expense_attachments(
     ).first()
 
     if not expense:
-        raise HTTPException(
-            status_code=404,
-            detail="Expense not found",
-        )
+        raise HTTPException(status_code=404, detail="Expense not found")
 
     return (
         db.query(ExpenseAttachment)
@@ -102,10 +112,7 @@ def download_expense_attachment(
     ).first()
 
     if not expense:
-        raise HTTPException(
-            status_code=404,
-            detail="Expense not found",
-        )
+        raise HTTPException(status_code=404, detail="Expense not found")
 
     attachment = db.query(ExpenseAttachment).filter(
         ExpenseAttachment.id == attachment_id,
@@ -113,18 +120,12 @@ def download_expense_attachment(
     ).first()
 
     if not attachment:
-        raise HTTPException(
-            status_code=404,
-            detail="Attachment not found",
-        )
+        raise HTTPException(status_code=404, detail="Attachment not found")
 
-    file_path = Path(attachment.file_path)
+    file_path = get_safe_attachment_path(attachment.file_path)
 
     if not file_path.is_file():
-        raise HTTPException(
-            status_code=404,
-            detail="File not found on server",
-        )
+        raise HTTPException(status_code=404, detail="File not found on server")
 
     return FileResponse(
         path=file_path,
@@ -149,10 +150,7 @@ def delete_expense_attachment(
     ).first()
 
     if not expense:
-        raise HTTPException(
-            status_code=404,
-            detail="Expense not found",
-        )
+        raise HTTPException(status_code=404, detail="Expense not found")
 
     attachment = db.query(ExpenseAttachment).filter(
         ExpenseAttachment.id == attachment_id,
@@ -160,12 +158,9 @@ def delete_expense_attachment(
     ).first()
 
     if not attachment:
-        raise HTTPException(
-            status_code=404,
-            detail="Attachment not found",
-        )
+        raise HTTPException(status_code=404, detail="Attachment not found")
 
-    file_path = Path(attachment.file_path)
+    file_path = get_safe_attachment_path(attachment.file_path)
 
     db.delete(attachment)
     db.commit()
