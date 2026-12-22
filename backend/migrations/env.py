@@ -33,6 +33,7 @@ from app.models import (
     InvoiceItem,
     Expense,
     ExpenseAttachment,
+    UserSettings,
 )
 
 target_metadata = Base.metadata
